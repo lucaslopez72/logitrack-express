@@ -1,0 +1,42 @@
+name: logitrack
+
+services:
+  # 1) La app servida con nginx (despliegue local con Docker)
+  app:
+    build: .
+    image: logitrack-web:1.0
+    ports:
+      - "8080:80"
+
+  # 2) Emulador de AWS: solo activamos S3
+  localstack:
+    image: localstack/localstack:3.8
+    ports:
+      - "4566:4566"
+    environment:
+      SERVICES: s3
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:4566/_localstack/health"]
+      interval: 5s
+      timeout: 5s
+      retries: 12
+
+  # 3) Despliegue en el "AWS" local: crea el bucket, activa el hosting web y sube la app
+  deploy-s3:
+    image: amazon/aws-cli:2.17.0
+    depends_on:
+      localstack:
+        condition: service_healthy
+    environment:
+      AWS_ACCESS_KEY_ID: test
+      AWS_SECRET_ACCESS_KEY: test
+      AWS_DEFAULT_REGION: eu-west-1
+    volumes:
+      - ./www:/site:ro
+    entrypoint: ["/bin/sh", "-c"]
+    command:
+      - |
+        aws --endpoint-url=http://localstack:4566 s3 mb s3://logitrack-web
+        aws --endpoint-url=http://localstack:4566 s3 website s3://logitrack-web --index-document index.html --error-document index.html
+        aws --endpoint-url=http://localstack:4566 s3 sync /site s3://logitrack-web
+        echo "Desplegado en S3 local: http://logitrack-web.s3-website.localhost.localstack.cloud:4566"

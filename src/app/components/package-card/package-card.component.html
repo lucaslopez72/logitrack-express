@@ -1,0 +1,33 @@
+<ion-item [class]="'status-' + pkg().status.toLowerCase()">
+  <ion-label>
+    <h2>{{ pkg().trackingCode }}</h2>
+    <p>{{ pkg().destinationHub }} · {{ pkg().weightKg }} kg</p>
+    <p>{{ pkg().timestamp | date: 'dd/MM/yyyy HH:mm' }}</p>
+
+    <div class="badges">
+      @if (pkg().priority === 'CRITICAL') {
+        <ion-badge color="dark">URGENTE</ion-badge>
+      }
+      <ion-badge [color]="statusColor[pkg().status]">{{ statusLabel[pkg().status] }}</ion-badge>
+    </div>
+  </ion-label>
+
+  <ion-button
+    slot="end"
+    fill="clear"
+    color="success"
+    [attr.aria-label]="'Marcar ' + pkg().trackingCode + ' como inspeccionado'"
+    (click)="changeStatus('INSPECTED')"
+  >
+    <ion-icon slot="icon-only" name="checkmark-circle-outline" aria-hidden="true"></ion-icon>
+  </ion-button>
+  <ion-button
+    slot="end"
+    fill="clear"
+    color="danger"
+    [attr.aria-label]="'Marcar ' + pkg().trackingCode + ' como rechazado'"
+    (click)="changeStatus('REJECTED')"
+  >
+    <ion-icon slot="icon-only" name="close-circle-outline" aria-hidden="true"></ion-icon>
+  </ion-button>
+</ion-item>

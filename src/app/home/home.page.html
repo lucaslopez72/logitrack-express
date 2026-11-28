@@ -1,21 +1,50 @@
-<ion-header [translucent]="true">
+<ion-header>
   <ion-toolbar>
-    <ion-title> Blank </ion-title>
+    <ion-title>LogiTrack Express</ion-title>
+    <ion-select
+      slot="end"
+      interface="popover"
+      placeholder="Prioridad"
+      [value]="priorityFilter()"
+      (ionChange)="onPriorityChange($event)"
+    >
+      <ion-select-option value="ALL">Todas</ion-select-option>
+      <ion-select-option value="CRITICAL">Crítica</ion-select-option>
+      <ion-select-option value="STANDARD">Estándar</ion-select-option>
+      <ion-select-option value="LOW">Baja</ion-select-option>
+    </ion-select>
+  </ion-toolbar>
+  <ion-toolbar>
+    <ion-searchbar
+      placeholder="Buscar por código (LTK-0001-ES)"
+      [value]="searchTerm()"
+      (ionInput)="onSearch($event)"
+    ></ion-searchbar>
   </ion-toolbar>
 </ion-header>
 
-<ion-content [fullscreen]="true">
-  <ion-header collapse="condense">
-    <ion-toolbar>
-      <ion-title size="large">Blank</ion-title>
-    </ion-toolbar>
-  </ion-header>
+<ion-content>
+  @if (visiblePackages().length > 0) {
+    <ion-note class="counter">
+      {{ visiblePackages().length }} {{ visiblePackages().length === 1 ? 'paquete' : 'paquetes' }} en pantalla
+    </ion-note>
+  }
 
-  <div id="container">
-    <strong>Ready to create an app?</strong>
-    <p>
-      Start with Ionic
-      <a target="_blank" rel="noopener noreferrer" href="https://ionicframework.com/docs/components">UI Components</a>
-    </p>
-  </div>
+  <ion-list>
+    @for (pkg of visiblePackages(); track pkg.id) {
+      <ion-item-sliding>
+        <app-package-card [pkg]="pkg" (statusChange)="onStatusChange($event)" />
+
+        <ion-item-options side="end">
+          <ion-item-option color="medium" (click)="onStatusChange({ id: pkg.id, newStatus: 'IN_TRANSIT' })">
+            Volver a en tránsito
+          </ion-item-option>
+        </ion-item-options>
+      </ion-item-sliding>
+    } @empty {
+      <ion-item lines="none">
+        <ion-label class="ion-text-center">No hay paquetes que coincidan con la búsqueda.</ion-label>
+      </ion-item>
+    }
+  </ion-list>
 </ion-content>

@@ -1,0 +1,27 @@
+:host {
+  display: block;
+}
+
+// Borde de color a la izquierda según el estado del paquete.
+ion-item {
+  --border-width: 0;
+  border-left: 6px solid transparent;
+
+  &.status-in_transit {
+    border-left-color: var(--ion-color-warning);
+  }
+
+  &.status-inspected {
+    border-left-color: var(--ion-color-success);
+  }
+
+  &.status-rejected {
+    border-left-color: var(--ion-color-danger);
+  }
+}
+
+.badges {
+  display: flex;
+  gap: 6px;
+  margin-top: 6px;
+}

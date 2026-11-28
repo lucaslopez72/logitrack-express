@@ -1,0 +1,109 @@
+name: CI/CD
+
+on:
+  push:
+    branches: [main, master]
+  pull_request:
+    branches: [main, master]
+  workflow_dispatch:
+
+jobs:
+  # 1) Integración continua: lint + compilación de producción
+  build:
+    name: Lint y build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+
+      - run: npm ci
+      - run: npm run eslint
+      - run: npm run build
+
+      # Guardamos la carpeta www para reutilizarla en los despliegues
+      - uses: actions/upload-artifact@v4
+        with:
+          name: www
+          path: www
+
+  # 2) Comprobar que la imagen Docker se construye y sirve la app
+  docker:
+    name: Imagen Docker
+    needs: build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Construir la imagen
+        run: docker build -t logitrack-web:${{ github.sha }} .
+
+      - name: Arrancar el contenedor y probar la ruta /home
+        run: |
+          docker run -d --name web -p 8080:80 logitrack-web:${{ github.sha }}
+          sleep 3
+          curl --fail --silent --show-error http://localhost:8080/home > /dev/null
+
+  # 3) Despliegue en un AWS emulado (LocalStack) con S3 como hosting web
+  deploy-aws-local:
+    name: Despliegue en AWS (LocalStack)
+    needs: build
+    runs-on: ubuntu-latest
+    services:
+      localstack:
+        image: localstack/localstack:3.8
+        ports:
+          - 4566:4566
+        env:
+          SERVICES: s3
+    env:
+      AWS_ACCESS_KEY_ID: test
+      AWS_SECRET_ACCESS_KEY: test
+      AWS_DEFAULT_REGION: eu-west-1
+      AWS_ENDPOINT: http://localhost:4566
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: www
+          path: www
+
+      - name: Esperar a que LocalStack esté listo
+        run: |
+          for i in $(seq 1 30); do
+            curl -sf "$AWS_ENDPOINT/_localstack/health" > /dev/null && exit 0
+            sleep 2
+          done
+          echo "LocalStack no arrancó" && exit 1
+
+      - name: Crear el bucket, activar el hosting web y subir la app
+        run: |
+          aws --endpoint-url=$AWS_ENDPOINT s3 mb s3://logitrack-web
+          aws --endpoint-url=$AWS_ENDPOINT s3 website s3://logitrack-web --index-document index.html --error-document index.html
+          aws --endpoint-url=$AWS_ENDPOINT s3 sync www s3://logitrack-web
+
+      - name: Verificar el despliegue
+        run: curl --fail --silent --show-error "$AWS_ENDPOINT/logitrack-web/index.html" > /dev/null
+
+  # 4) Despliegue en Vercel (solo en push; necesita los secretos del repositorio)
+  deploy-vercel:
+    name: Despliegue en Vercel
+    needs: [docker, deploy-aws-local]
+    if: github.event_name == 'push'
+    runs-on: ubuntu-latest
+    env:
+      VERCEL_ORG_ID: ${{ secrets.VERCEL_ORG_ID }}
+      VERCEL_PROJECT_ID: ${{ secrets.VERCEL_PROJECT_ID }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+
+      - run: npm install --global vercel
+      - run: vercel pull --yes --environment=production --token=${{ secrets.VERCEL_TOKEN }}
+      - run: vercel build --prod --token=${{ secrets.VERCEL_TOKEN }}
+      - run: vercel deploy --prebuilt --prod --token=${{ secrets.VERCEL_TOKEN }}
